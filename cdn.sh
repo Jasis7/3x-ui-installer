@@ -191,8 +191,7 @@ cat > "$CONF" <<EOF
 # 3x-cdn.sh — $DOMAIN:$PORT → Xray (127.0.0.1)
 ${MAPLINE:-}
 server {
-    listen $PORT ssl;
-    http2 on;
+    listen $PORT ssl http2;   # старый синтаксис: nginx 1.24 в Ubuntu 24.04 не знает «http2 on»
     server_name $DOMAIN;
     ssl_certificate     $CERT_DIR/fullchain.pem;
     ssl_certificate_key $CERT_DIR/privkey.pem;
