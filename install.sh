@@ -57,6 +57,10 @@ if [[ -n $BASE ]]; then
   BASE=${BASE#*://}; BASE=${BASE%%/*}
   DOMAIN=${DOMAIN:-photo.$BASE}; CDN_DOMAIN=${CDN_DOMAIN:-static.$BASE}
 fi
+for v in "$DOMAIN" "$CDN_DOMAIN"; do
+  [[ -z $v || $v == *.* ]] || die "«$v» не похоже на домен. Проверьте флаги: -b домен -t токен (токен не после -c/-D)"
+done
+[[ $CF_TOKEN == -* ]] && die "После -t должен идти токен Cloudflare, а не флаг"
 [[ -n $CDN_DOMAIN && -z $CF_TOKEN ]] && die "Для -c нужен токен Cloudflare: -t"
 [[ -n $DOMAIN && $DOMAIN == "$CDN_DOMAIN" ]] && die "-D и -c должны быть разными поддоменами (например vpn.… и cdn.…)"
 if [[ -z $ONLY ]]; then ONLY="1 2 3 4 5 6 7"; [[ -n $DOMAIN ]] && ONLY+=" 8 9"; fi
