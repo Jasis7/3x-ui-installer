@@ -334,9 +334,19 @@ step "Фаервол (ufw)"
 SSH_PORTS=$(ss -tlnpH 2>/dev/null | awk '/sshd/{n=split($4,a,":"); print a[n]}' | sort -u)
 for p in ${SSH_PORTS:-22}; do ufw allow "$p/tcp" >/dev/null; done
 ufw allow "${XUI_PANEL_PORT}/tcp" >/dev/null
-for r in 80/tcp 443/tcp 443/udp 8443/tcp 8443/udp 51820/udp 9443/tcp 9443/udp 2443/tcp 2083/tcp 2087/tcp; do ufw allow "$r" >/dev/null; done
+RULES="80/tcp"   # 80 нужен для выпуска и продления сертификатов
+want 1 && RULES+=" 443/tcp"
+want 2 && RULES+=" 8443/tcp"
+want 3 && RULES+=" 443/udp"
+want 4 && RULES+=" 8443/udp"
+want 5 && RULES+=" 51820/udp"
+want 6 && RULES+=" 9443/tcp 9443/udp"
+want 7 && RULES+=" 2443/tcp"
+[[ -n $DOMAIN ]] && want 8 && RULES+=" 2083/tcp"
+[[ -n $DOMAIN ]] && want 9 && RULES+=" 2087/tcp"
+for r in $RULES; do ufw allow "$r" >/dev/null; done
 ufw --force enable >/dev/null
-ok "Открыты: SSH ${SSH_PORTS:-22}, панель ${XUI_PANEL_PORT}, 80, 443, 8443, 51820/udp, 9443, 2443, 2083, 2087"
+ok "Открыты: SSH ${SSH_PORTS:-22}, панель ${XUI_PANEL_PORT}, $RULES"
 
 # ---------------------------------------------------------------- CDN (по желанию)
 if [[ -n $CDN_DOMAIN ]]; then

@@ -45,7 +45,6 @@ rnd()  { local s=""; while (( ${#s} < $1 )); do s+=$(openssl rand -hex 16); done
 [[ -n $DOMAIN && -n $CF_TOKEN ]] || die "Нужны -d домен и -t токен Cloudflare (см. шапку скрипта)"
 [[ -x /usr/local/x-ui/x-ui ]] || die "3x-ui не найдена. Сначала поставьте панель:  bash <(curl -Ls https://raw.githubusercontent.com/mhsanaei/3x-ui/master/install.sh)"
 EMAIL=${EMAIL:-"admin@${DOMAIN#*.}"}
-ZONE_NAME=$(awk -F. '{print $(NF-1)"."$NF}' <<<"$DOMAIN")
 
 # ---------------------------------------------------------------- пакеты
 step "Пакеты"
@@ -73,8 +72,12 @@ ok "CDN будет на порту $PORT"
 step "Cloudflare"
 cf() { curl -sS -X "$1" "https://api.cloudflare.com/client/v4$2" -H "Authorization: Bearer $CF_TOKEN" -H "Content-Type: application/json" ${3:+--data "$3"}; }
 [[ $(cf GET /user/tokens/verify | jq -r .success) == true ]] || die "Токен Cloudflare не принят — проверьте, что скопировали его целиком"
-ZID=$(cf GET "/zones?name=$ZONE_NAME" | jq -r '.result[0].id // empty')
-[[ -n $ZID ]] || die "Зона $ZONE_NAME не найдена: у токена нет права Zone → Read на эту зону"
+# зону ищем от полного имени вверх, чтобы работали и домены вида site.com.ru
+ZONE_NAME=$DOMAIN; ZID=""
+while [[ $ZONE_NAME == *.* ]]; do
+  ZID=$(cf GET "/zones?name=$ZONE_NAME" | jq -r '.result[0].id // empty' || true); [[ -n $ZID ]] && break; ZONE_NAME=${ZONE_NAME#*.}
+done
+[[ -n $ZID ]] || die "Зона для $DOMAIN не найдена: у токена нет права Zone → Read на эту зону"
 ok "Токен работает, зона $ZONE_NAME"
 
 IP=$(curl -4 -s https://api.ipify.org || curl -4 -s ifconfig.me || true)
@@ -186,6 +189,11 @@ mkdir -p /var/www/cdn-cover
 [[ -s /var/www/cdn-cover/index.html ]] || cat > /var/www/cdn-cover/index.html <<'HTML'
 <!doctype html><html lang="en"><head><meta charset="utf-8"><title>Welcome</title><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{font-family:system-ui,sans-serif;max-width:640px;margin:15vh auto;padding:0 20px;color:#333}</style></head><body><h1>Under construction</h1><p>This site is being updated. Please check back later.</p></body></html>
 HTML
+# адреса Cloudflare: без них nginx не поверит заголовку CF-Connecting-IP
+CF_IPS=$(curl -fsS --max-time 10 https://api.cloudflare.com/client/v4/ips | jq -r '.result | (.ipv4_cidrs + .ipv6_cidrs)[]' 2>/dev/null || true)
+REAL_IP=""
+while read -r n; do [[ $n =~ ^[0-9a-fA-F.:]+/[0-9]+$ ]] && REAL_IP+="    set_real_ip_from $n;"$'\n'; done <<<"$CF_IPS"
+[[ -n $REAL_IP ]] || warn "Список адресов Cloudflare не получен — в логах nginx будут IP Cloudflare, а не клиентов"
 grep -rqs 'map $http_upgrade $connection_upgrade' /etc/nginx/ || MAPLINE='map $http_upgrade $connection_upgrade { default upgrade; "" close; }'
 cat > "$CONF" <<EOF
 # 3x-cdn.sh — $DOMAIN:$PORT → Xray (127.0.0.1)
@@ -198,7 +206,7 @@ server {
     ssl_protocols TLSv1.2 TLSv1.3;
     root /var/www/cdn-cover; index index.html;
     # Cloudflare передаёт настоящий IP клиента
-    real_ip_header CF-Connecting-IP;
+${REAL_IP}    real_ip_header CF-Connecting-IP;
 
     location $P_WS {            # WebSocket
         proxy_pass http://127.0.0.1:$BASE;

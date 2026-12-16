@@ -27,6 +27,7 @@ install.sh -D vpn.example.com              # свой домен без Cloudfla
 install.sh -o "1 3 5"                      # только выбранные протоколы
 install.sh -r www.samsung.com              # другой REALITY-сайт
 install.sh -v v3.11.0                      # конкретная версия панели
+install.sh -C                              # + клиент test во всех инбаундах (по умолчанию клиентов нет)
 install.sh -d                              # отладка: показывает ответы панели
 ```
 
